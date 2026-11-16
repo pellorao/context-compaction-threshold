@@ -19,6 +19,10 @@ ROOT = Path(__file__).resolve().parents[1]
 MAX_PAGE_BYTES = 5_000_000
 
 
+# Cloudflare Pages answers 403 to urllib's default Python-urllib agent.
+USER_AGENT = 'check-release/1'
+
+
 class CheckFailure(ValueError):
     """A fixed, public reason safe to include in telemetry."""
 
@@ -27,7 +31,7 @@ def fetch(url, timeout):
     # Do not consult local proxy credentials; caller supplies only a public URL.
     from urllib.request import build_opener, ProxyHandler
     with build_opener(ProxyHandler({})).open(
-            Request(url, headers={'Cache-Control': 'no-cache'}), timeout=timeout) as response:
+            Request(url, headers={'Cache-Control': 'no-cache', 'User-Agent': USER_AGENT}), timeout=timeout) as response:
         body = response.read(MAX_PAGE_BYTES + 1)
         if len(body) > MAX_PAGE_BYTES:
             raise CheckFailure('page_too_large')

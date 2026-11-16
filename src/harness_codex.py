@@ -154,6 +154,7 @@ def _read_session(path: Path, profile: Profile) -> _Log:
                         payload.get("response_id"),
                         Request(
                             input_tokens=int(usage["input_tokens"]),
+                            observed_at=end,
                             cached_tokens=int(usage.get("cached_input_tokens") or 0),
                             output_tokens=int(usage.get("output_tokens") or 0),
                             seconds=(

@@ -66,6 +66,8 @@ class CodexCompactionTest(unittest.TestCase):
             collected = collect(load_profile("deepseek-flash"), Path(directory))
         self.assertAlmostEqual(collected.compactions[0].seconds, 20.2)
         self.assertEqual(sum(len(s.requests) for s in collected.sessions), 2)
+        self.assertEqual(max(r.observed_at for s in collected.sessions for r in s.requests),
+                         datetime.fromisoformat(_at(100_025)).timestamp())
 
     def test_recent_sessions_filter_before_dedup_and_measure_post_compaction(self) -> None:
         profile = load_profile("gpt-6.1-sol")

@@ -5,6 +5,7 @@ import json
 import sys
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 
 
@@ -132,6 +133,8 @@ class ClaudeSourceTest(unittest.TestCase):
         compactions, measured, stats = collected.compactions, collected.profile, collected.stats
 
         self.assertEqual(len(sessions), 2)
+        self.assertEqual(max(r.observed_at for s in sessions for r in s.requests),
+                         datetime.fromisoformat(at(45).replace('Z', '+00:00')).timestamp())
         self.assertAlmostEqual(stats["summary_tokens_per_cjk_char"], 1.0, places=1)
         self.assertAlmostEqual(stats["summary_tokens_per_other_char"], 0.5, places=1)
         self.assertEqual(excluded, {"no-matching-model-requests": 2})

@@ -27,6 +27,7 @@ from model_profile import (
     profile_names,
 )
 from render import LANDING_NAME, load_pages, render_landing, render_model
+from measurement import measurement_metadata, record_failure
 
 SITE_DIR = ROOT / "artifacts"
 
@@ -102,6 +103,14 @@ def parse_args() -> argparse.Namespace:
 
 
 def analyze(args: argparse.Namespace, profile: Profile, output_dir: Path) -> None:
+    try:
+        _analyze(args, profile, output_dir)
+    except (Exception, SystemExit) as error:
+        record_failure(output_dir / "result.json", type(error).__name__)
+        raise
+
+
+def _analyze(args: argparse.Namespace, profile: Profile, output_dir: Path) -> None:
     config = BootstrapConfig(
         replicates=args.replicates,
         block_requests=args.block_size,
@@ -179,6 +188,13 @@ def analyze(args: argparse.Namespace, profile: Profile, output_dir: Path) -> Non
         stats,
     )
 
+    previous_result = output_dir / "result.json"
+    if not previous_result.exists():
+        previous_result = ROOT / profile.data_dir / "result.json"
+    result["snapshot"]["measurement"] = measurement_metadata(
+        collected.sessions, compactions, previous_result,
+        reuse_samples=bool(args.compactions),
+    )
     output_dir.mkdir(parents=True, exist_ok=True)
     if write_samples:
         save_compactions(compactions_path, stored)

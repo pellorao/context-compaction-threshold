@@ -30,6 +30,7 @@ class Request:
     # Context the request really had when it was timed; chaining and resampling
     # move input_tokens but not this. None means input_tokens itself.
     observed_input: int | None = None
+    observed_at: float | None = None
 
     @property
     def observed(self) -> int:
@@ -334,6 +335,7 @@ def chain_requests(requests: list[Request], cuts: list[int]) -> list[Request]:
                     request.output_tokens,
                     request.seconds,
                     request.observed,
+                    request.observed_at,
                 )
             )
         else:
@@ -344,6 +346,7 @@ def chain_requests(requests: list[Request], cuts: list[int]) -> list[Request]:
                     request.output_tokens,
                     request.seconds,
                     request.observed,
+                    request.observed_at,
                 )
             )
     return chained

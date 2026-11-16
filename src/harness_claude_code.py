@@ -295,7 +295,8 @@ def collect(
             Session(
                 requests=chain_requests(
                     [
-                        Request(m.context, m.cache_read, m.output_tokens, m.seconds)
+                        Request(m.context, m.cache_read, m.output_tokens, m.seconds,
+                                observed_at=m.end or m.timestamp)
                         for m in messages
                     ],
                     [b.position for b in boundaries],

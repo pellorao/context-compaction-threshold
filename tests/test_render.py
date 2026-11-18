@@ -39,7 +39,6 @@ def _curve(rows: int) -> list[dict]:
             "request_seconds_slope_lo": 1850.0,
             "request_seconds_slope_hi": 1950.0,
             "time_share": 0.05,
-            "feasible_time": True,
         }
         row["cost_per_million_tokens"] = row["cost_usd_off_peak"] / 100
         out.append(row)

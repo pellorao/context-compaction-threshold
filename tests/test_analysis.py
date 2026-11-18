@@ -74,7 +74,7 @@ class AnalysisTest(unittest.TestCase):
         )
         self.assertEqual(result["snapshot"]["billed_tokens"], 5_000)
         self.assertEqual(result["snapshot"]["billing_mix"], mix)
-        for row in result["central_curve"] + result["exact_central_curve"]:
+        for row in result["curves"]["central"] + result["exact_curves"]["central"]:
             self.assertAlmostEqual(
                 row["cost_per_million_tokens"], row["cost_usd_off_peak"] * 200
             )

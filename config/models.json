@@ -47,7 +47,6 @@
         "max": 900000,
         "step": 2000
       },
-      "time_limit": 0.05,
       "time_axis_max": 0.2,
       "speed_slider": {
         "min": 30,
@@ -91,7 +90,6 @@
         "max": 966000,
         "step": 2000
       },
-      "time_limit": 0.05,
       "time_axis_max": 0.2,
       "speed_slider": {
         "min": 20,
@@ -131,7 +129,6 @@
         "max": 966000,
         "step": 2000
       },
-      "time_limit": 0.05,
       "time_axis_max": 0.2,
       "speed_slider": {
         "min": 20,
@@ -171,7 +168,6 @@
         "max": 828000,
         "step": 2000
       },
-      "time_limit": 0.05,
       "time_axis_max": 0.2,
       "speed_slider": {
         "min": 5,
@@ -211,7 +207,6 @@
         "max": 828000,
         "step": 2000
       },
-      "time_limit": 0.05,
       "time_axis_max": 0.2,
       "speed_slider": {
         "min": 5,
@@ -251,7 +246,6 @@
         "max": 828000,
         "step": 2000
       },
-      "time_limit": 0.05,
       "time_axis_max": 0.2,
       "speed_slider": {
         "min": 5,

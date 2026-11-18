@@ -32,7 +32,6 @@ class Profile:
     min_threshold: int
     max_threshold: int
     threshold_step: int
-    time_limit: float
     quick_limits: tuple[float, ...]
     time_axis_max: float
     speed_slider: dict
@@ -131,7 +130,6 @@ def load_profile(
         min_threshold=threshold["min"],
         max_threshold=threshold["max"],
         threshold_step=threshold["step"],
-        time_limit=raw["time_limit"],
         quick_limits=tuple(raw["quick_limits"]),
         time_axis_max=raw["time_axis_max"],
         speed_slider=raw["speed_slider"],

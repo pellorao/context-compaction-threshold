@@ -485,25 +485,29 @@ def _replay_session(
     }
 
 
-def _request_fields(
-    base: float,
-    shift: float,
-    compaction_seconds: float,
-    slopes: tuple[float, float, float],
-    profile: Profile,
-) -> dict:
+_CURVE_SUM_FIELDS = {
+    "cost_usd_off_peak": "cost_units",
+    "compactions": "compactions",
+    "compaction_seconds": "compaction_seconds",
+    "compaction_prefill_seconds": "prefill_seconds",
+    "compaction_output_seconds": "output_seconds",
+    "request_base_seconds": "request_seconds",
+    "context_shift_tokens": "context_shift",
+}
+
+
+def _request_fields(row: dict, slopes: tuple[float, float, float]) -> dict:
     """Request seconds under the central, low and high slope, and the time share."""
     central, low, high = slopes
+    base = row["request_base_seconds"]
+    shift = row["context_shift_tokens"]
+    compaction_seconds = row["compaction_seconds"]
     request_seconds = base + central * shift
-    share = compaction_seconds / (request_seconds + compaction_seconds)
     return {
-        "request_base_seconds": base,
-        "context_shift_tokens": shift,
         "request_seconds": request_seconds,
         "request_seconds_slope_lo": base + low * shift,
         "request_seconds_slope_hi": base + high * shift,
-        "time_share": share,
-        "feasible_time": share <= profile.time_limit,
+        "time_share": compaction_seconds / (request_seconds + compaction_seconds),
     }
 
 
@@ -533,35 +537,14 @@ def curve(
             )
             for session in sessions
         ]
-        compaction_seconds = sum(
-            result["compaction_seconds"] for result in results
+        row = {"threshold": threshold}
+        row.update(
+            (field, sum(result[source] for result in results))
+            for field, source in _CURVE_SUM_FIELDS.items()
         )
-        rows.append(
-            {
-                "threshold": threshold,
-                "cost_usd_off_peak": (
-                    sum(result["cost_units"] for result in results)
-                    * profile.usd_per_token
-                ),
-                "compactions": sum(
-                    result["compactions"] for result in results
-                ),
-                "compaction_seconds": compaction_seconds,
-                "compaction_prefill_seconds": sum(
-                    result["prefill_seconds"] for result in results
-                ),
-                "compaction_output_seconds": sum(
-                    result["output_seconds"] for result in results
-                ),
-                **_request_fields(
-                    sum(result["request_seconds"] for result in results),
-                    sum(result["context_shift"] for result in results),
-                    compaction_seconds,
-                    slopes,
-                    profile,
-                ),
-            }
-        )
+        row["cost_usd_off_peak"] *= profile.usd_per_token
+        row.update(_request_fields(row, slopes))
+        rows.append(row)
     return rows
 
 
@@ -571,30 +554,21 @@ def scenario_curves(
     profile: Profile,
     slopes: tuple[float, float, float] = (0.0, 0.0, 0.0),
 ) -> dict[str, list[dict]]:
+    scenarios = (
+        ("central", model.central_cached_prefix, 0),
+        ("cost_low", model.high_cached_prefix, model.summary_low_shift),
+        ("cost_high", model.low_cached_prefix, model.summary_high_shift),
+    )
     return {
-        "central": curve(
+        name: curve(
             sessions,
             model,
             profile,
-            cached_prefix=model.central_cached_prefix,
+            cached_prefix=cached_prefix,
+            summary_shift=summary_shift,
             slopes=slopes,
-        ),
-        "cost_low": curve(
-            sessions,
-            model,
-            profile,
-            cached_prefix=model.high_cached_prefix,
-            summary_shift=model.summary_low_shift,
-            slopes=slopes,
-        ),
-        "cost_high": curve(
-            sessions,
-            model,
-            profile,
-            cached_prefix=model.low_cached_prefix,
-            summary_shift=model.summary_high_shift,
-            slopes=slopes,
-        ),
+        )
+        for name, cached_prefix, summary_shift in scenarios
     }
 
 
@@ -686,51 +660,21 @@ def _bootstrap_replicate(index: int) -> tuple[dict[str, list[dict]], float]:
 
 def _average_curves(
     replicates: list[dict[str, list[dict]]],
-    profile: Profile,
     slopes: tuple[float, float, float],
 ) -> dict[str, list[dict]]:
     output = {}
-    for name in ("central", "cost_low", "cost_high"):
+    for name in replicates[0]:
         replicate_curves = [replicate[name] for replicate in replicates]
         rows = []
-        for index, base in enumerate(replicate_curves[0]):
-            compaction_seconds = statistics.fmean(
-                rows[index]["compaction_seconds"] for rows in replicate_curves
+        for index, first_row in enumerate(replicate_curves[0]):
+            sampled_rows = [curve_rows[index] for curve_rows in replicate_curves]
+            row = {"threshold": first_row["threshold"]}
+            row.update(
+                (field, statistics.fmean(sample[field] for sample in sampled_rows))
+                for field in _CURVE_SUM_FIELDS
             )
-            cost = statistics.fmean(
-                rows[index]["cost_usd_off_peak"] for rows in replicate_curves
-            )
-            rows.append(
-                {
-                    "threshold": base["threshold"],
-                    "cost_usd_off_peak": cost,
-                    "compactions": statistics.fmean(
-                        rows[index]["compactions"] for rows in replicate_curves
-                    ),
-                    "compaction_seconds": compaction_seconds,
-                    "compaction_prefill_seconds": statistics.fmean(
-                        rows[index]["compaction_prefill_seconds"]
-                        for rows in replicate_curves
-                    ),
-                    "compaction_output_seconds": statistics.fmean(
-                        rows[index]["compaction_output_seconds"]
-                        for rows in replicate_curves
-                    ),
-                    **_request_fields(
-                        statistics.fmean(
-                            rows[index]["request_base_seconds"]
-                            for rows in replicate_curves
-                        ),
-                        statistics.fmean(
-                            rows[index]["context_shift_tokens"]
-                            for rows in replicate_curves
-                        ),
-                        compaction_seconds,
-                        slopes,
-                        profile,
-                    ),
-                }
-            )
+            row.update(_request_fields(row, slopes))
+            rows.append(row)
         output[name] = rows
     return output
 
@@ -759,35 +703,7 @@ def bootstrap_curves(
         central_slope,
         *(_quantile(slope_values, q) for q in SLOPE_QUANTILES),
     )
-    return _average_curves([curves for curves, _ in replicates], profile, slopes), slopes
-
-
-def _minimum_valid(rows: list[dict]) -> dict | None:
-    """The cheapest row within the time limit, or None when none is feasible."""
-    return min(
-        (row for row in rows if row["feasible_time"]),
-        key=lambda row: row["cost_usd_off_peak"],
-        default=None,
-    )
-
-
-def _compact_curve(rows: list[dict]) -> list[dict]:
-    fields = (
-        "threshold",
-        "cost_usd_off_peak",
-        "compactions",
-        "compaction_seconds",
-        "compaction_prefill_seconds",
-        "compaction_output_seconds",
-        "request_seconds",
-        "request_seconds_slope_lo",
-        "request_seconds_slope_hi",
-        "context_shift_tokens",
-        "time_share",
-        "feasible_time",
-        "cost_per_million_tokens",
-    )
-    return [{field: row[field] for field in fields} for row in rows]
+    return _average_curves([curves for curves, _ in replicates], slopes), slopes
 
 
 def check_threshold_floor(profile: Profile) -> None:
@@ -829,16 +745,10 @@ def build_result(
                 row["cost_usd_off_peak"] * 1_000_000 / billed_tokens
             )
 
-    scenarios = {}
-    for name, rows in curves.items():
-        scenarios[name] = {
-            "cost_optimum": _minimum_valid(rows),
-            "time_feasible_from": next(
-                (row["threshold"] for row in rows if row["feasible_time"]),
-                None,
-            ),
-            "baseline_900k": rows[-1],
-        }
+    # Keep the exact replay's existing row shape.
+    for rows in exact_curves.values():
+        for row in rows:
+            del row["request_base_seconds"]
 
     included_active_tail = any(
         session.segment == "active-post-compaction" for session in sessions
@@ -876,7 +786,6 @@ def build_result(
             "max_context_window": profile.context_window,
             "max_threshold": profile.max_threshold,
             "reliability_floor": profile.min_threshold,
-            "time_limit": profile.time_limit,
             "off_peak_miss_usd_per_million": profile.prices["input"],
             "off_peak_cached_usd_per_million": profile.prices["cache_read"],
             "off_peak_output_usd_per_million": profile.prices["output"],
@@ -929,13 +838,7 @@ def build_result(
         },
         "measurements": measurements,
         "curves": curves,
-        "exact_curves": {
-            name: _compact_curve(rows)
-            for name, rows in exact_curves.items()
-        },
-        "scenario_results": scenarios,
-        "central_curve": _compact_curve(curves["central"]),
-        "exact_central_curve": _compact_curve(exact_curves["central"]),
+        "exact_curves": exact_curves,
     }
     result["snapshot"].update(extra_snapshot or {})
     return result

@@ -20,7 +20,6 @@ from analysis import (  # noqa: E402
     FitError,
     Request,
     Session,
-    _minimum_valid,
     check_threshold_floor,
     fill_unknown_seconds,
     fit_request_time,
@@ -73,9 +72,6 @@ class DegenerateInputTest(unittest.TestCase):
         self.assertEqual(count, 3)
         with self.assertRaises(FitError):
             _fit_token_estimator([SimpleNamespace(messages=[])])
-
-    def test_no_feasible_row_gives_no_optimum(self) -> None:
-        self.assertIsNone(_minimum_valid([{"feasible_time": False, "cost_usd_off_peak": 1.0}]))
 
 
 class CwdMarkerTest(unittest.TestCase):

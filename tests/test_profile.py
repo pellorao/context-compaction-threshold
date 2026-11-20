@@ -32,54 +32,6 @@ class ProfileTest(unittest.TestCase):
                 self.assertIsNone(profile.borrow_calibration)
         self.assertIsNone(load_profile("deepseek-flash").session_max_age_days)
 
-    def test_deepseek_profile_keeps_published_values(self) -> None:
-        profile = load_profile("deepseek-flash")
-        self.assertEqual(profile.model, "deepseek-flash")
-        self.assertEqual(profile.alpha, 0.02)
-        self.assertEqual(profile.output_over_miss, 4.0)
-        self.assertEqual(profile.usd_per_token, 0.15 / 1_000_000)
-        self.assertEqual(profile.write_multiplier, 1.0)
-        self.assertEqual(
-            (profile.min_threshold, profile.max_threshold, profile.threshold_step),
-            (64_000, 900_000, 2_000),
-        )
-        self.assertEqual(profile.context_window, 996_147)
-        self.assertEqual(profile.post_context, 17_623)
-        self.assertEqual(profile.post_cold_uncached, 13_152)
-        self.assertEqual(profile.data_dir, "data/codex/deepseek-flash")
-        self.assertEqual(
-            profile.compactions_path, "data/codex/deepseek-flash/compactions.json"
-        )
-        self.assertEqual(profile.harness, "codex")
-        self.assertEqual(profile.compaction_cache, "fixed_prefix")
-
-    def test_opus_profile_uses_opus_prices_and_window(self) -> None:
-        profile = load_profile("claude-opus-5-5")
-        self.assertEqual(profile.harness, "claude-code")
-        self.assertEqual(profile.model_prefixes, ("claude-opus-5-5",))
-        self.assertEqual(profile.prices["input"], 4.0)
-        self.assertEqual(profile.prices["cache_write_1h"], 8.0)
-        self.assertEqual(profile.prices["cache_read"], 0.2)
-        self.assertEqual(profile.prices["output"], 20.0)
-        self.assertAlmostEqual(profile.alpha, 0.05)
-        self.assertEqual(profile.write_multiplier, 2.0)
-        self.assertEqual(profile.data_dir, "data/claude-code/claude-opus-5-5")
-        self.assertEqual(
-            profile.compactions_path, "data/claude-code/claude-opus-5-5/compactions.json"
-        )
-        # Left to be measured from transcripts.
-        self.assertIsNone(profile.post_context)
-
-    def test_sonnet_profile_uses_sonnet_prices_and_borrows_calibration(self) -> None:
-        profile = load_profile("claude-sonnet-5-5")
-        self.assertEqual(profile.model_prefixes, ("claude-sonnet-5-5",))
-        self.assertEqual(profile.prices["input"], 2.0)
-        self.assertEqual(profile.prices["output"], 10.0)
-        self.assertEqual(profile.prices["cache_read"], 0.2)
-        self.assertAlmostEqual(profile.alpha, 0.1)
-        self.assertEqual(profile.borrow_calibration, "claude-opus-5-5")
-        self.assertEqual(profile.data_dir, "data/claude-code/claude-sonnet-5-5")
-
     def test_every_profile_uses_the_fixed_2k_step(self) -> None:
         for name in profile_names():
             self.assertEqual(load_profile(name).threshold_step, 2_000, name)

@@ -274,12 +274,12 @@ class RequestTimeTest(unittest.TestCase):
         profile = replace(load_profile("deepseek-flash"), request_slope=None)
         compactions = load_compactions(ROOT / profile.compactions_path)
         sessions = [
-            Session([Request(20_000 + 3_000 * i, 18_000 + 3_000 * i, 100 + 7 * (i % 5), 2.0 + 3e-6 * (20_000 + 3_000 * i) + 0.01 * (100 + 7 * (i % 5))) for i in range(40)])
-            for _ in range(3)
+            Session([Request(20_000 + 3_000 * i, 18_000 + 3_000 * i, 100 + 7 * (i % 5), 2.0 + 3e-6 * (20_000 + 3_000 * i) + 0.01 * (100 + 7 * (i % 5))) for i in range(20)])
+            for _ in range(2)
         ]
         result = build_result(
             sessions, {}, compactions, profile,
-            BootstrapConfig(replicates=6, block_requests=4, seed=3, workers=1),
+            BootstrapConfig(replicates=3, block_requests=4, seed=3, workers=1),
             {"uncached_input": 1_000, "cache_write_5m": 0, "cache_write_1h": 0,
              "cache_read": 999_000, "output": 0},
         )

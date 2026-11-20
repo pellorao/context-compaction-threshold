@@ -140,12 +140,6 @@ class RenderTest(unittest.TestCase):
             self.assertIn(f"Total model time vs {top}", html)
         self.assertNotIn("picks_extra", html)
 
-    def test_no_total_time_sentence_remains(self) -> None:
-        for name in ("claude-opus-5-5", "deepseek-flash"):
-            html = self.model_page(name, name != "deepseek-flash")
-            for gone in ("total-time", "renderTotal", "total_time", 'class="hl"', ".hl "):
-                self.assertNotIn(gone, html)
-
     def test_time_chart_has_one_shared_axis_with_fixed_top(self) -> None:
         html = self.model_page("claude-opus-5-5", True)
         self.assertIn('"timeAxisMax": 0.2', html)

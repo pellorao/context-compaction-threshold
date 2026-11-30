@@ -30,7 +30,7 @@ The sanitized compaction files preserve calibration inputs; they do not contain 
 - A threshold is the context size, in tokens, at which a compaction triggers.
 - The grid step is **2000 tokens for every profile**. The published DeepSeek curve already used 2000; it is a project rule, not a per-model choice. A test checks it.
 - The grid must start above the profile's post-compaction context: a trigger at or below it compacts again on every request, which distorts the cost axis. The analysis refuses such a grid, and a test checks the published results.
-- The cost axis spans only the range of the curves and their shaded band, extended on both ends to a tick (at most five equal round steps), rather than starting at $0, so differences between triggers stay visible. Read the tick labels before comparing heights across models.
+- The cost axis shows the percent change of cost relative to the central curve at the largest threshold, spanning only the cost line and its shaded band, with at most five equal round steps, both ends on ticks and 0 inside, so differences between triggers stay visible. Pages never show US dollars. Read the tick labels before comparing heights across models.
 - The grid sits on even multiples of the step, so hovering shows round values such as 200K and 300K. The grid minimum is the smallest multiple of 2K at or above the smallest trigger that can be set. The grid maximum is the largest multiple of 2K at or below the **maximum effective trigger = maximum setting - measured buffer**. A test checks that every grid point is a multiple of 2000. If that maximum cannot be verified from an authoritative source for a model, the profile's axis maximum is left unset and the question goes to the maintainer.
 - DeepSeek Flash on Codex keeps its published axis, 64K to 900K. Codex has no window-plus-buffer setting, so its page only shows the trigger.
 
@@ -103,7 +103,7 @@ Claude Code (`~/.claude/projects/**/*.jsonl`):
 
 - Only `assistant` entries whose model starts with the profile's prefix: `claude-opus-5-5`, `claude-sonnet-5-5`. Other versions, for example `claude-opus-4-8`, are excluded because their prices differ.
 - Requests are deduplicated globally by `message.id`. A response streamed over several lines counts once, with the largest `output_tokens`. Message IDs repeat across files (forks and resumes), so the dedupe spans all files.
-- Subagent transcripts are included. They compact with the same mechanism and carry most of the compactions (168 of 261 for Opus).
+- Subagent transcripts are included. They compact with the same mechanism and carry most of the compactions (168 of 262 for Opus).
 - One transcript file is one session. Files with no matching request are excluded.
 - Cache-write tokens are priced by each session's real 5-minute and 1-hour write mix, which gives the session's uncached-token price multiplier.
 - Each request has a duration (see "Time share" and "Timing from the logs" below), for the main conversation and for subagents alike.
@@ -202,8 +202,8 @@ DeepSeek updated Flash on 2026-10-17 (DeepSeek's pricing page lists it as `DeepS
 | Request time (sum of request durations) | 13,322 s (3.7 h) | 409,422 s (113.7 h) | 65,772 s (18.3 h) |
 | Requests with no usable duration (median used) | 0 | 82 | 0 |
 | Excluded | smoke or test 6, empty 1, analysis 5, calibration 8, other model 2 | 604 files with no matching request | 942 files with no matching request |
-| Compactions found | 9 hand-timed; 19 read from the logs (16 in the analysis session, 3 already hand-timed) | 261 (auto-subagent 168, auto-main 90, manual-main 4) | 24 (auto-subagent 24) |
-| Compactions used | 25 (9 hand-timed, 16 from the logs) | 260 (1 dropped: no request before) | 24 own, plus 260 borrowed from Opus |
+| Compactions found | 9 hand-timed; 19 read from the logs (16 in the analysis session, 3 already hand-timed) | 262 (auto-subagent 168, auto-main 90, manual-main 4) | 24 (auto-subagent 24) |
+| Compactions used | 25 (9 hand-timed, 16 from the logs) | 261 (1 dropped: no request before) | 24 own, plus 260 borrowed from Opus |
 | Largest observed context | 887,611 | 286,634 | 267,868 |
 | Median automatic compaction input | n/a | 267,893 | 267,833 |
 | Measured buffer (300K window minus median) | n/a | 32.1K (33K used) | 32.2K (33K used) |

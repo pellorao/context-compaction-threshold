@@ -21,7 +21,7 @@
 
 在工程目录运行 `python3 src/generate.py --render-only`。仓库里的六份结果、模型配置、双语文案和渲染代码，足以重建首页及六个模型页，不需要原始会话、重新拟合或联网。14 天筛选只在分析时执行；渲染使用保存的快照，不会随着日期变化自动淘汰其中的数据。
 
-脱敏压缩文件保存校准输入，不包含重跑分析所需的普通请求历史。重新分析时，应使用私有的冻结会话及其清单，沿用清单记录的分析会话排除项，并指定 `--snapshot-at`。时间戳只能固定会话开始时间的筛选范围，不能冻结持续增长的日志目录。新结果用 `--output-dir` 单独保存；要用已有校准文件时用 `--compactions`。原始会话、私有清单和生成的 HTML 都不提交。
+脱敏压缩文件保存校准输入，不包含重跑分析所需的普通请求历史。重新分析时，应使用私有的冻结会话及其清单，沿用清单记录的分析会话排除项，并指定 `--snapshot-at`。时间戳只能固定会话开始时间的筛选范围，不能冻结持续增长的日志目录。新结果用 `--output-dir` 单独保存，这时新生成的 `compactions.json` 写入该目录，仓库里已提交的样本不变；要用已有校准文件时用 `--compactions`。原始会话、私有清单和生成的 HTML 都不提交。
 
 ## 固定规则
 
@@ -160,7 +160,7 @@ Claude Code（`~/.claude/projects/**/*.jsonl`）：
 ### 如何找到压缩并校准
 
 - Codex：`data/codex/deepseek-flash/compactions.json` 保存 9 个手工计时的样本（来源为 `native` 或 `session-derived`，按测得值保留）和从日志读取的压缩（来源为 `log-auto`，只有数字）。每次分析运行会替换 `log-auto` 行，保留手工行。真实压缩同样从请求流中去掉，前后的段接续起来。
-- Claude Code：样本每次分析都会写到 `data/claude-code/<profile>/compactions.json`（来源为 `transcript-auto` 或 `transcript-manual`；只有数字，没有 ID、时间戳、路径或文本），拟合再读回。子类型为 `compact_boundary` 的 `system` 记录，带有 `compactMetadata`（触发方式、`preTokens`、`durationMs`）。摘要是紧随其后、标记为 `isCompactSummary` 的用户记录。边界按时间戳和 `preTokens` 去重。如果压缩前没有请求、没有耗时或大小、或没有摘要文本，这次压缩就不用于校准。
+- Claude Code：样本每次分析都会写到 `data/claude-code/<profile>/compactions.json`（指定 `--output-dir` 时写到该目录；来源为 `transcript-auto` 或 `transcript-manual`；只有数字，没有 ID、时间戳、路径或文本），拟合再读回。子类型为 `compact_boundary` 的 `system` 记录，带有 `compactMetadata`（触发方式、`preTokens`、`durationMs`）。摘要是紧随其后、标记为 `isCompactSummary` 的用户记录。边界按时间戳和 `preTokens` 去重。如果压缩前没有请求、没有耗时或大小、或没有摘要文本，这次压缩就不用于校准。
 - 压缩请求本身不在对话记录里。它的输入是压缩前的整个上下文：除了一小段未缓存的尾部（`preTokens` 减去最后一次请求的上下文），全部是缓存读取；尾部按该会话的倍数作为缓存写入计价。
 - 摘要 token 数由摘要文本估计。普通回答（只有文本，扣除思考 token）的输出 token 数，对汉字个数和其他字符个数做回归（普通回答里没有汉字时，所有字符共用一个比率）。
 - 压缩耗时 `t_c = a * C + G / v` 在各次压缩上无截距拟合（Claude Code 上 `C` 是整个压缩输入，Codex 上是其未缓存部分，`G` 是摘要 token 数）。Claude Code 上摘要 token 数服从 `G = g0 + g1 * C`。Codex 上 `G` 是常数，取有计时的摘要的均值（harness 设置 `summary_grows_with_input`）：25 个样本里 `G` 与 `C` 的相关系数是 0.17，拟合斜率（每个 token 0.0020 token，标准误 0.0024）与零无差别，留一法检验也支持常数（RMSE 1,611 token，线性拟合是 1,753；对数线性拟合 1,619，没有更好）。之前的线性模型（9 个手工计时样本）在大上下文上高估了 `G`：它把 888K 那次压缩的摘要估成 9.9K token，实测是 4.5K。

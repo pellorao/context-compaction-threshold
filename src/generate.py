@@ -9,12 +9,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from analysis import (
-    LOGGED_SOURCES,
     BootstrapConfig,
     FitError,
     borrow_compactions,
     build_result,
     load_compactions,
+    merge_compactions,
     save_compactions,
 )
 from harness import collect
@@ -139,23 +139,8 @@ def _analyze(args: argparse.Namespace, profile: Profile, output_dir: Path) -> No
         # Samples found in the logs are stored (the hand-measured ones already
         # in the committed file stay); the fit reads the same list. The file is
         # written only after the fit succeeds, so a failed run leaves it alone.
-        hand = (
-            [
-                s
-                for s in load_compactions(committed_path)
-                if not s.source.startswith(LOGGED_SOURCES)
-            ]
-            if committed_path.exists()
-            else []
-        )
-        # A compaction that was also timed by hand keeps its hand timing.
-        timed = {(h.input_tokens, h.cached_tokens, h.output_tokens) for h in hand}
-        found = [
-            c
-            for c in collected.compactions
-            if (c.input_tokens, c.cached_tokens, c.output_tokens) not in timed
-        ]
-        compactions = hand + found
+        committed = load_compactions(committed_path) if committed_path.exists() else []
+        compactions = merge_compactions(committed, collected.compactions)
         write_samples = True
     stored = list(compactions)
     stats = dict(collected.stats)

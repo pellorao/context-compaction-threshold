@@ -174,6 +174,28 @@ def _quantile(values: list[float], q: float) -> float:
     return ordered[low] + (ordered[high] - ordered[low]) * (position - low)
 
 
+def _request_cost(
+    uncached: float, cached: float, output: float,
+    mult: float, alpha: float, output_over_miss: float,
+) -> float:
+    """Cost units of one request; the single definition of the pricing rule."""
+    return uncached * mult + alpha * cached + output_over_miss * output
+
+
+def _prefill_tokens(profile: Profile, input_tokens: int, cached_tokens: int) -> float:
+    """Tokens a compaction request's prefill time is charged on."""
+    if profile.prefill_time_on_total:
+        return float(input_tokens)
+    return float(input_tokens - cached_tokens)
+
+
+def _r_squared(values: list[float], residuals: list[float]) -> float:
+    mean = statistics.fmean(values)
+    total = sum((actual - mean) ** 2 for actual in values)
+    residual = sum(r**2 for r in residuals)
+    return 1 - residual / total if total else 0.0
+
+
 @dataclass(frozen=True)
 class FittedModel:
     summary_intercept: float
@@ -208,9 +230,7 @@ def fit_model(compactions: list[CompactionSample], profile: Profile) -> FittedMo
     low_q, high_q = profile.range_quantiles
 
     def prefill_tokens(item: CompactionSample) -> float:
-        if profile.prefill_time_on_total:
-            return float(item.input_tokens)
-        return float(item.input_tokens - item.cached_tokens)
+        return _prefill_tokens(profile, item.input_tokens, item.cached_tokens)
 
     time_points = [
         [prefill_tokens(item), float(item.output_tokens)] for item in compactions
@@ -227,13 +247,10 @@ def fit_model(compactions: list[CompactionSample], profile: Profile) -> FittedMo
             sum(coefficient * value for coefficient, value in zip(coefficients, row))
             for row in features
         ]
-        mean = statistics.fmean(time_values)
-        total = sum((actual - mean) ** 2 for actual in time_values)
-        residual = sum(
-            (actual - predicted) ** 2
-            for actual, predicted in zip(time_values, predictions)
+        return _r_squared(
+            time_values,
+            [actual - predicted for actual, predicted in zip(time_values, predictions)],
         )
-        return 1 - residual / total if total else 0.0
 
     # The cache parameter is the reusable cached prefix (fixed_prefix) or the
     # uncached tail of the compaction input (context_minus_tail). low_ is the
@@ -261,6 +278,24 @@ def fit_model(compactions: list[CompactionSample], profile: Profile) -> FittedMo
     )
 
 
+def merge_compactions(
+    committed: list[CompactionSample], logged: list[CompactionSample]
+) -> list[CompactionSample]:
+    """Hand-timed committed samples plus the samples found in the logs.
+
+    A logged compaction that was also timed by hand (same input, cached and
+    output tokens) is dropped: the hand timing wins.
+    """
+    hand = [s for s in committed if not s.source.startswith(LOGGED_SOURCES)]
+    timed = {(h.input_tokens, h.cached_tokens, h.output_tokens) for h in hand}
+    found = [
+        c
+        for c in logged
+        if (c.input_tokens, c.cached_tokens, c.output_tokens) not in timed
+    ]
+    return hand + found
+
+
 def borrow_compactions(
     own: list[CompactionSample],
     donor: list[CompactionSample],
@@ -277,11 +312,7 @@ def borrow_compactions(
     donor_model = fit_model(donor, profile)
 
     def predicted(item: CompactionSample) -> float:
-        prefill = (
-            item.input_tokens
-            if profile.prefill_time_on_total
-            else item.input_tokens - item.cached_tokens
-        )
+        prefill = _prefill_tokens(profile, item.input_tokens, item.cached_tokens)
         return (
             donor_model.seconds_per_uncached * prefill
             + donor_model.seconds_per_output * item.output_tokens
@@ -328,27 +359,21 @@ def chain_requests(requests: list[Request], cuts: list[int]) -> list[Request]:
         if index in cut_set:
             context = chained[-1].input_tokens + max(0, typical_increment)
             offset = context - request.input_tokens
-            chained.append(
-                Request(
-                    context,
-                    context - min(context, typical_uncached),
-                    request.output_tokens,
-                    request.seconds,
-                    request.observed,
-                    request.observed_at,
-                )
-            )
+            input_tokens = context
+            cached_tokens = context - min(context, typical_uncached)
         else:
-            chained.append(
-                Request(
-                    request.input_tokens + offset,
-                    request.cached_tokens + offset,
-                    request.output_tokens,
-                    request.seconds,
-                    request.observed,
-                    request.observed_at,
-                )
+            input_tokens = request.input_tokens + offset
+            cached_tokens = request.cached_tokens + offset
+        chained.append(
+            Request(
+                input_tokens,
+                cached_tokens,
+                request.output_tokens,
+                request.seconds,
+                request.observed,
+                request.observed_at,
             )
+        )
     return chained
 
 
@@ -376,10 +401,10 @@ def fit_request_time(sessions: list[Session]) -> RequestTimeFit:
     intercept, per_input, per_output = _fit_no_intercept(
         [[1.0, x, y] for x, y, _ in rows], [t for _, _, t in rows]
     )
-    mean = statistics.fmean(t for _, _, t in rows)
-    residual = sum((t - intercept - per_input * x - per_output * y) ** 2 for x, y, t in rows)
-    total = sum((t - mean) ** 2 for _, _, t in rows)
-    r2 = 1 - residual / total if total else 0.0
+    r2 = _r_squared(
+        [t for _, _, t in rows],
+        [t - intercept - per_input * x - per_output * y for x, y, t in rows],
+    )
     return RequestTimeFit(intercept, per_input / 1e5, per_output / 1e3, r2)
 
 
@@ -446,12 +471,10 @@ def _replay_session(
             else:
                 cached = max(0, context - cached_prefix)
             uncached = context - cached
-            cost_units += (
-                uncached * mult
-                + alpha * cached
-                + output_over_miss * summary
+            cost_units += _request_cost(
+                uncached, cached, summary, mult, alpha, output_over_miss
             )
-            prefill_tokens = context if profile.prefill_time_on_total else uncached
+            prefill_tokens = _prefill_tokens(profile, context, cached)
             prefill_seconds += model.seconds_per_uncached * prefill_tokens
             output_seconds += model.seconds_per_output * summary
             compactions += 1
@@ -468,10 +491,8 @@ def _replay_session(
             else min(context, actual_uncached)
         )
         cached = context - uncached
-        cost_units += (
-            uncached * mult
-            + alpha * cached
-            + output_over_miss * request.output_tokens
+        cost_units += _request_cost(
+            uncached, cached, request.output_tokens, mult, alpha, output_over_miss
         )
 
     return {
@@ -729,6 +750,8 @@ def build_result(
     billing_mix: dict[str, int],
     extra_snapshot: dict | None = None,
 ) -> dict:
+    # extra_snapshot is the harness's own stats; it is the only source of
+    # `max_input_tokens` (largest input in the raw logs, before chaining).
     check_threshold_floor(profile)
     model = fit_model(compactions, profile)
     request_fit = fit_request_time(sessions)
@@ -769,11 +792,13 @@ def build_result(
             "cache_fraction": (
                 item.cached_tokens / item.input_tokens if item.input_tokens else 0.0
             ),
-            "cost_usd_off_peak": (
-                (item.input_tokens - item.cached_tokens)
-                * profile.write_multiplier
-                + profile.alpha * item.cached_tokens
-                + profile.output_over_miss * item.output_tokens
+            "cost_usd_off_peak": _request_cost(
+                item.input_tokens - item.cached_tokens,
+                item.cached_tokens,
+                item.output_tokens,
+                profile.write_multiplier,
+                profile.alpha,
+                profile.output_over_miss,
             )
             * profile.usd_per_token,
         }
@@ -799,11 +824,6 @@ def build_result(
             ),
             "included_sessions": len(sessions) - int(included_active_tail),
             "included_active_tail": included_active_tail,
-            "max_input_tokens": max(
-                request.input_tokens
-                for session in sessions
-                for request in session.requests
-            ),
             "mean_increment": statistics.fmean(increments) if increments else 0.0,
             "excluded": excluded_count,
             "analysis_mode": "block-bootstrap-from-real-session-transitions",

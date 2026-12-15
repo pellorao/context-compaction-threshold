@@ -24,6 +24,7 @@ from analysis import (  # noqa: E402
     fit_model,
     fit_request_time,
     load_compactions,
+    merge_compactions,
     save_compactions,
 )
 from model_profile import load_profile  # noqa: E402
@@ -98,6 +99,14 @@ class AnalysisTest(unittest.TestCase):
                 )
                 self.assertRegex(row["name"], r"^[a-z0-9-]{1,20}$")
                 self.assertRegex(row["source"], r"^[a-z-]+$")
+
+    def test_merge_keeps_hand_timing_over_logged_sample(self) -> None:
+        hand = CompactionSample("h", 200_000, 198_000, 4_000, 50.0, "hand")
+        old_log = CompactionSample("o", 100_000, 99_000, 2_000, 20.0, "log-auto")
+        same = CompactionSample("s", 200_000, 198_000, 4_000, 55.0, "log-auto")
+        new = CompactionSample("n", 300_000, 298_000, 6_000, 70.0, "log-auto")
+        merged = merge_compactions([hand, old_log], [same, new])
+        self.assertEqual([m.name for m in merged], ["h", "n"])
 
     def test_borrowed_calibration_rescales_donor_durations(self) -> None:
         profile = load_profile("claude-sonnet-5-5")

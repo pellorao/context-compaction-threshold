@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 import generate  # noqa: E402
 from analysis import (  # noqa: E402
+    LOGGED_SOURCES,
     CompactionSample,
     FitError,
     Request,
@@ -119,7 +120,7 @@ class OutputDirTest(unittest.TestCase):
             self.assertTrue((Path(directory) / "result.json").exists())
         self.assertEqual(self.committed.read_bytes(), before)
         self.assertIn("log-1", [s.name for s in stored])
-        self.assertTrue(any(not s.source.startswith(generate.LOGGED_SOURCES) for s in stored))
+        self.assertTrue(any(not s.source.startswith(LOGGED_SOURCES) for s in stored))
 
 
 class RenderOnlyTest(unittest.TestCase):

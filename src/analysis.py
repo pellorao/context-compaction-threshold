@@ -824,6 +824,9 @@ def build_result(
             ),
             "included_sessions": len(sessions) - int(included_active_tail),
             "included_active_tail": included_active_tail,
+            # Filled from extra_snapshot below; kept here so the key stays in
+            # its committed position and result.json bytes do not change.
+            "max_input_tokens": None,
             "mean_increment": statistics.fmean(increments) if increments else 0.0,
             "excluded": excluded_count,
             "analysis_mode": "block-bootstrap-from-real-session-transitions",

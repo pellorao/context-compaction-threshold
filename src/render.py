@@ -358,11 +358,11 @@ function spread(i,speed){
   }
   return [Math.min(...s),Math.max(...s)];
 }
-// Total model time (ordinary requests + compactions) vs the largest trigger, same speed and same model variant.
+// Total model time (ordinary requests + compactions) vs the central curve at the largest trigger (W_max), same speed; bands use the same W_max.
 const totalRel=(i,speed)=>workCentral(i,speed)/workCentral(N-1,speed)-1;
 function totalSpread(i,speed){
   const s=[];
-  for(const rows of [LO,C,HI])for(const q of [5,6,7])s.push((C[i][q]+compSec(rows[i],speed))/(C[N-1][q]+compSec(rows[N-1],speed))-1);
+  for(const rows of [LO,C,HI])for(const q of [5,6,7])s.push((C[i][q]+compSec(rows[i],speed))/workCentral(N-1,speed)-1);
   return [Math.min(...s),Math.max(...s)];
 }
 // Round ticks: at most 6 (five steps) at a step of 1, 2, 2.5 or 5 times a power of ten.

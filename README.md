@@ -30,10 +30,10 @@ The three GPT Codex profiles use only sessions started in the previous 14 days, 
 
 Once you can run the generator, you can add models or adjust page text and layout through two configuration files and a single renderer:
 
-- `config/models.json` defines model profiles (model facts: prices, context window, threshold range, and model-name filter) and harnesses (how logs are collected and how the trigger is set). To add a model, copy an existing profile and change its prices, window and labels; the threshold step stays 2000.
+- `config/models.json` defines model profiles (model facts: prices, context window, threshold range, and model-name filter) and harnesses (how logs are collected and how the trigger is set). To add a model, copy an existing profile and change its prices, window and labels.
 - `config/pages.json` holds all page text across a shared layer, a harness layer and a profile layer, each in English and Chinese. A single template in `src/render.py` renders every page.
 
-To change copy or layout, edit `config/pages.json` and `src/render.py`, then regenerate; never edit the generated HTML directly. On the landing page, cards stay compact with the harness at the top right and a muted, regular-weight cheapest-trigger line. Card descriptions and Claude window-setting rows are omitted so that both languages fit below 900px of content height at a 1920px viewport width.
+To change copy or layout, edit `config/pages.json` and `src/render.py`, then regenerate.
 
 ## Output and deployment
 
@@ -46,7 +46,7 @@ data/<harness>/<profile>/compactions.json   Sanitized compaction samples (calibr
 data/<harness>/<profile>/result.json        Analysis result (the only input of the pages)
 ```
 
-`compactions.json` holds one row per measured compaction—`name`, `source`, `input_tokens`, `cached_tokens`, `output_tokens` and `seconds`—as numbers only. How an analysis run updates that file depends on the harness: for Codex, every run refreshes the compactions read from the logs (`log-auto`), while DeepSeek also keeps its 9 hand-timed samples; for Claude Code, every run rebuilds the samples from the transcripts (`transcript-auto` or `transcript-manual`), fits from them in memory and writes the file only after the fit succeeds. Because Claude Sonnet 5.5 has too few compactions of its own, it borrows the Opus samples when fitted, without copying the borrowed rows into its own file. To fit from another samples file instead, pass `--compactions FILE`.
+`compactions.json` holds one row per measured compaction—`name`, `source`, `input_tokens`, `cached_tokens`, `output_tokens` and `seconds`—as numbers only. A normal analysis run refreshes this file; to fit from another samples file instead, pass `--compactions FILE`.
 
 From the resulting `result.json` files, the renderer writes the static site into `artifacts/`: `artifacts/index.html` (the landing page) and `artifacts/<profile>.html` (one chart page per model; because each profile has one default harness, `<profile>.html` is unambiguous). The `artifacts/` directory holds only generated pages, is git-ignored and is never committed.
 
@@ -67,4 +67,4 @@ artifacts/    Generated pages only (git-ignored, built at deploy time)
 
 ## Privacy
 
-Because session logs contain full conversations, raw data and published outputs are strictly separated. Raw session logs (`~/.codex/sessions`, `~/.claude/projects`) stay private, as do any frozen local snapshots under the git-ignored `.tmp/` (see Quick start). Committed and generated files hold only aggregate counts, fitted coefficients, curves and sanitized compaction samples: no session IDs, paths, prompts or message content. Always review generated files before publishing results from another machine.
+Because session logs contain full conversations, raw data and published outputs are strictly separated. Raw session logs (`~/.codex/sessions`, `~/.claude/projects`) stay private, as do any frozen local snapshots under the git-ignored `.tmp/` (see Quick start). Committed and generated files hold only aggregate counts, fitted coefficients, curves and sanitized compaction samples: no session IDs, paths, prompts or message content.

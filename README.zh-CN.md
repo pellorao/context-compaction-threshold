@@ -30,10 +30,10 @@ python3 -m unittest discover -s tests -p 'test_*.py'            # 测试
 
 跑通生成流程后，可以通过两个配置文件和一个渲染模板来新增模型，或调整页面文案与版式：
 
-- `config/models.json` 定义模型 profile（模型事实：价格、上下文窗口、阈值范围、模型名过滤）和 harness（日志如何采集、触发点如何设置）。新增模型时，复制一个现有 profile 并修改价格、窗口和名称即可；阈值步长固定为 2000。
+- `config/models.json` 定义模型 profile（模型事实：价格、上下文窗口、阈值范围、模型名过滤）和 harness（日志如何采集、触发点如何设置）。新增模型时，复制一个现有 profile 并修改价格、窗口和名称即可。
 - `config/pages.json` 存放全部页面文案，分为共用层、harness 层和 profile 层，每层均包含英文和中文。`src/render.py` 中的同一个模板负责渲染所有页面。
 
-调整文案请改 `config/pages.json`，调整布局请改 `src/render.py`，改完重新生成即可，不要直接修改生成的 HTML。首页卡片保持紧凑布局，右上角显示 harness 标记，最低费用触发点用灰色普通字重显示；卡片描述和 Claude 窗口设置行均予省略，以确保在 1920px 视口宽度下，中英文首页的内容高度都小于 900px。
+调整文案请改 `config/pages.json`，调整布局请改 `src/render.py`，改完重新生成即可。
 
 ## 输出与部署
 
@@ -46,7 +46,7 @@ data/<harness>/<profile>/compactions.json   脱敏后的压缩样本（校准输
 data/<harness>/<profile>/result.json        分析结果（页面的唯一输入）
 ```
 
-`compactions.json` 每行记录一次实测压缩，包含 `name`、`source`、`input_tokens`、`cached_tokens`、`output_tokens` 和 `seconds`，全部为纯数字。分析运行时如何更新该文件取决于所使用的 harness：Codex 每次运行都会刷新从日志中读取的压缩记录（`log-auto`），同时 DeepSeek 会保留原有的 9 个手工计时样本；Claude Code 每次运行都会从对话记录重新生成样本（`transcript-auto` 或 `transcript-manual`），直接用内存中的样本拟合，拟合成功后才写入该文件。Claude Sonnet 5.5 自身的压缩样本过少，拟合时会借用 Opus 的样本，但借用的行不会写入它自己的文件。如需改用其他样本文件进行拟合，可传入 `--compactions FILE`。
+`compactions.json` 每行记录一次实测压缩，包含 `name`、`source`、`input_tokens`、`cached_tokens`、`output_tokens` 和 `seconds`，全部为纯数字。正常的分析运行会刷新该文件；如需改用其他样本文件进行拟合，可传入 `--compactions FILE`。
 
 渲染器随后只读取 `result.json`，将静态页面输出到 `artifacts/` 目录：`artifacts/index.html`（首页）和 `artifacts/<profile>.html`（每个模型一张图表页；由于每个 profile 只有一个默认 harness，`<profile>.html` 不会产生歧义）。`artifacts/` 只存放生成的页面，被 git 忽略，从不提交。
 
@@ -67,4 +67,4 @@ artifacts/    只放生成的页面（被 git 忽略，部署时生成）
 
 ## 隐私
 
-由于原始会话日志包含完整对话内容，项目对私有日志与公开产物做了严格隔离。原始会话日志（`~/.codex/sessions`、`~/.claude/projects`）属于私有数据，存放在被 git 忽略的 `.tmp/` 下的冻结本地快照也是如此（见快速开始）。提交入库和生成的页面文件只包含聚合计数、拟合系数、曲线以及脱敏后的压缩样本，不含任何会话 ID、路径、提示词或消息正文。发布其他机器上跑出的结果前，请先检查生成的文件。
+由于原始会话日志包含完整对话内容，项目对私有日志与公开产物做了严格隔离。原始会话日志（`~/.codex/sessions`、`~/.claude/projects`）属于私有数据，存放在被 git 忽略的 `.tmp/` 下的冻结本地快照也是如此（见快速开始）。提交入库和生成的页面文件只包含聚合计数、拟合系数、曲线以及脱敏后的压缩样本，不含任何会话 ID、路径、提示词或消息正文。
